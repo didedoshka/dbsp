@@ -1,0 +1,6 @@
+{"after":[[7,4]],"before":[[7,1]],"churn_keys":0,"groups":1,"left_entries":1,"left_keys":1,"probe_elapsed_ns":551,"right_keys":1,"rss_before_bytes":1892352}
+{"after":[[7,4]],"before":[[7,1]],"churn_keys":16384,"groups":1,"left_entries":1,"left_keys":1,"probe_elapsed_ns":881,"right_keys":1,"rss_before_bytes":8421376}
+{"after":[[7,4]],"before":[[7,1]],"churn_keys":0,"groups":1,"left_entries":1,"left_keys":1,"probe_elapsed_ns":521,"right_keys":1,"rss_before_bytes":1966080}
+{"after":[[7,4]],"before":[[7,1]],"churn_keys":16384,"groups":1,"left_entries":1,"left_keys":1,"probe_elapsed_ns":812,"right_keys":1,"rss_before_bytes":8568832}
+{"after":[[7,4]],"before":[[7,1]],"churn_keys":0,"groups":1,"left_entries":1,"left_keys":1,"probe_elapsed_ns":531,"right_keys":1,"rss_before_bytes":1937408}
+{"after":[[7,4]],"before":[[7,1]],"churn_keys":16384,"groups":1,"left_entries":1,"left_keys":1,"probe_elapsed_ns":1302,"right_keys":1,"rss_before_bytes":8437760}

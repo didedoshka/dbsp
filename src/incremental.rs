@@ -1,47 +1,54 @@
-use crate::DataChangeEvent;
 use crate::model::*;
 use crate::storage::*;
+use DataChangeEvent::{Delete, Insert};
 
 #[derive(Default)]
 pub struct IncrementalEngine {
-    t1: Indexed<i64, T1Row>,
-    t2: Indexed<i64, T2Row>,
-    view: ZSet<JoinRow>,
+    left: Indexed<i64, i64>,
+    right: ZSet<i64>,
+    counts: ZSet<i64>,
+}
+
+impl IncrementalEngine {
+    pub fn entries(&self) -> [usize; 4] {
+        [self.left.0.len(), self.left.0.values().map(|rows| rows.0.len()).sum(), self.right.0.len(), self.counts.0.len()]
+    }
 }
 
 impl Engine for IncrementalEngine {
     fn update(&mut self, batch: &[Change]) -> Result<(), Error> {
-        let mut t1_delta = Indexed::<i64, T1Row>::default();
-        let mut t2_delta = Indexed::<i64, T2Row>::default();
+        let mut right_delta = ZSet::default();
         for change in batch {
             match change {
-                Change::T1(event) => match event {
-                    DataChangeEvent::Insert(row) => t1_delta.update(row.id1, row.clone(), 1),
-                    DataChangeEvent::Delete(row) => t1_delta.update(row.id1, row.clone(), -1),
-                },
-                Change::T2(event) => match event {
-                    DataChangeEvent::Insert(row) => t2_delta.update(row.id2, row.clone(), 1),
-                    DataChangeEvent::Delete(row) => t2_delta.update(row.id2, row.clone(), -1),
-                },
-            };
+                Change::T1(event) => {
+                    let (row, weight) = match event { Insert(row) => (row, 1), Delete(row) => (row, -1) };
+                    if row.a > 20 {
+                        if let Some(matches) = self.right.0.get(&row.id1) {
+                            self.counts.update(row.x, weight * matches);
+                        }
+                        self.left.update(row.id1, row.x, weight);
+                    }
+                }
+                Change::T2(event) => {
+                    let (row, weight) = match event { Insert(row) => (row, 1), Delete(row) => (row, -1) };
+                    if row.b > 50 {
+                        right_delta.update(row.id2, weight);
+                    }
+                }
+            }
         }
-
-        self.t1 += &t1_delta;
-
-        for (join_row, weight) in join(&self.t1, &t2_delta).0 {
-            self.view.update(join_row, weight);
+        for (id, delta) in right_delta.0 {
+            if let Some(groups) = self.left.0.get(&id) {
+                for (&x, &count) in &groups.0 {
+                    self.counts.update(x, count * delta);
+                }
+            }
+            self.right.update(id, delta);
         }
-
-        for (join_row, weight) in join(&t1_delta, &self.t2).0 {
-            self.view.update(join_row, weight);
-        }
-
-        self.t2 += &t2_delta;
-
         Ok(())
     }
 
-    fn view(&self) -> ZSet<JoinRow> {
-        self.view.clone()
+    fn view(&self) -> ZSet<GroupRow> {
+        grouped_view(&self.counts)
     }
 }

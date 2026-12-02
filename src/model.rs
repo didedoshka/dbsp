@@ -7,20 +7,20 @@ pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub struct T1Row {
     pub id1: i64,
     pub x: i64,
+    pub a: i64,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct T2Row {
     pub id2: i64,
-    pub y: i64,
+    pub b: i64,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
-pub struct JoinRow {
-    pub id1: i64,
-    pub id2: i64,
+pub struct GroupRow {
     pub x: i64,
-    pub y: i64,
+    #[serde(rename = "match")]
+    pub count: i64,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -30,7 +30,8 @@ pub enum DataChangeEvent<Row> {
     Insert(Row),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(rename_all = "lowercase")]
 pub enum Change {
     T1(DataChangeEvent<T1Row>),
     T2(DataChangeEvent<T2Row>),
@@ -38,10 +39,18 @@ pub enum Change {
 
 pub trait Engine {
     fn update(&mut self, batch: &[Change]) -> Result<(), Error>;
-    fn view(&self) -> ZSet<JoinRow>;
+    fn view(&self) -> ZSet<GroupRow>;
+
+    fn rss(&self) -> Result<u64, Error> {
+        Ok(memory_stats::memory_stats().ok_or("process RSS unavailable")?.physical_mem as u64)
+    }
 }
 
-pub fn join(t1: &Indexed<i64, T1Row>, t2: &Indexed<i64, T2Row>) -> ZSet<JoinRow> {
+pub fn grouped_view(counts: &ZSet<i64>) -> ZSet<GroupRow> {
+    ZSet(counts.0.iter().map(|(&x, &count)| (GroupRow { x, count }, 1)).collect())
+}
+
+pub fn join(t1: &Indexed<i64, T1Row>, t2: &Indexed<i64, T2Row>) -> ZSet<GroupRow> {
     let keys: Box<dyn Iterator<Item = &i64>> = if t1.0.len() <= t2.0.len() {
         Box::new(t1.0.keys())
     } else {
@@ -51,11 +60,16 @@ pub fn join(t1: &Indexed<i64, T1Row>, t2: &Indexed<i64, T2Row>) -> ZSet<JoinRow>
     for key in keys {
         if let (Some(rows1), Some(rows2)) = (t1.0.get(key), t2.0.get(key)) {
             for (a, &wa) in &rows1.0 {
+                if a.a <= 20 {
+                    continue;
+                }
                 for (b, &wb) in &rows2.0 {
-                    result.update(JoinRow { id1: a.id1, id2: b.id2, x: a.x, y: b.y }, wa * wb);
+                    if b.b > 50 {
+                        result.update(a.x, wa * wb);
+                    }
                 }
             }
         }
     }
-    result
+    grouped_view(&result)
 }

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::hash::Hash;
 use std::ops::AddAssign;
 
@@ -13,7 +14,19 @@ impl<T> Default for ZSet<T> {
 
 impl<T: Eq + Hash> ZSet<T> {
     pub fn update(&mut self, row: T, weight: i64) {
-        *self.0.entry(row).or_insert(0) += weight;
+        match self.0.entry(row) {
+            Entry::Occupied(mut entry) => {
+                *entry.get_mut() += weight;
+                if *entry.get() == 0 {
+                    entry.remove();
+                }
+            }
+            Entry::Vacant(entry) => {
+                if weight != 0 {
+                    entry.insert(weight);
+                }
+            }
+        }
     }
 
     pub fn insert(&mut self, row: T) {
@@ -45,7 +58,11 @@ impl<K, T> Default for Indexed<K, T> {
 
 impl<K: Eq + Hash + Clone, T: Eq + Hash + Clone> Indexed<K, T> {
     pub fn update(&mut self, key: K, row: T, weight: i64) {
-        self.0.entry(key).or_default().update(row, weight);
+        let rows = self.0.entry(key.clone()).or_default();
+        rows.update(row, weight);
+        if rows.0.is_empty() {
+            self.0.remove(&key);
+        }
     }
 
 }

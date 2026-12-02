@@ -7,6 +7,8 @@ edition = "2024"
 feldera-rest-api = "0.375.0"
 feldera-types = "0.375.0"
 futures-util = "0.3.34"
+memory-stats = { version = "=1.2.0", features = ["always_use_statm"] }
+rand = { version = "0.10.3", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

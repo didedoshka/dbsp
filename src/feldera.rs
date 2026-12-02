@@ -17,8 +17,10 @@ pub struct FelderaEngine {
     client: Client,
     body: LocalBoxStream<'static, Result<Vec<u8>, Error>>,
     buf: Vec<u8>,
-    view: ZSet<JoinRow>,
+    view: ZSet<GroupRow>,
     processed_steps: i64,
+    pub ingress_requests: u64,
+    pub completion_polls: u64,
 }
 
 impl FelderaEngine {
@@ -51,7 +53,7 @@ impl FelderaEngine {
 
         if found {
             rt.block_on(async {
-                println!("Trying to stop the pipeline");
+                eprintln!("Trying to stop the pipeline");
                 match client
                     .post_pipeline_stop()
                     .pipeline_name(PIPELINE_NAME)
@@ -76,19 +78,19 @@ impl FelderaEngine {
                                     }
                                 }
                                 Err(err) => {
-                                    println!("{}", err)
+                                    eprintln!("{}", err)
                                 }
                             }
                         }
                     }
                     Err(err) => {
-                        println!("{}", err)
+                        eprintln!("{}", err)
                     }
                 }
             });
 
             rt.block_on(async {
-                println!("Trying to clear the pipeline storage");
+                eprintln!("Trying to clear the pipeline storage");
                 match client
                     .post_pipeline_clear()
                     .pipeline_name(PIPELINE_NAME)
@@ -112,18 +114,18 @@ impl FelderaEngine {
                                     }
                                 }
                                 Err(err) => {
-                                    println!("{}", err)
+                                    eprintln!("{}", err)
                                 }
                             }
                         }
                     }
                     Err(err) => {
-                        println!("{}", err)
+                        eprintln!("{}", err)
                     }
                 }
             });
 
-            println!("Trying to delete the pipeline");
+            eprintln!("Trying to delete the pipeline");
             rt.block_on(async {
                 client
                     .delete_pipeline()
@@ -150,9 +152,9 @@ impl FelderaEngine {
                 .send()
                 .await
         })?;
-        println!("Pipeline created with status {}", create_pipeline.status());
+        eprintln!("Pipeline created with status {}", create_pipeline.status());
 
-        println!("Trying to start the pipeline");
+        eprintln!("Trying to start the pipeline");
         rt.block_on(async {
             match client
                 .post_pipeline_start()
@@ -172,13 +174,13 @@ impl FelderaEngine {
                             .await
                         {
                             Ok(response) => {
-                                println!("Current pipeline status: {}", response.deployment_status);
+                                eprintln!("Current pipeline status: {}", response.deployment_status);
                                 if response.deployment_status == CombinedStatus::Running {
                                     break;
                                 }
                             }
                             Err(err) => {
-                                println!("{}", err)
+                                eprintln!("{}", err)
                             }
                         }
                     }
@@ -194,7 +196,7 @@ impl FelderaEngine {
             PIPELINE_NAME
         );
         let body = rt
-            .block_on(async { client.client().post(egress_url).send().await })?
+            .block_on(async { client.client().post(egress_url).send().await })?.error_for_status()?
             .bytes_stream()
             .map(|bytes| Ok(bytes?.to_vec()))
             .boxed_local();
@@ -206,10 +208,12 @@ impl FelderaEngine {
             buf: Vec::new(),
             view: ZSet::default(),
             processed_steps: -1,
+            ingress_requests: 0,
+            completion_polls: 0,
         })
     }
 
-    fn ingest(&self, table_name: &str, body: String) -> Result<i64, Error> {
+    fn ingest(&mut self, table_name: &str, body: String) -> Result<i64, Error> {
         self.rt.block_on(async {
             let token = self
                 .client
@@ -223,7 +227,9 @@ impl FelderaEngine {
                 .await?
                 .token
                 .clone();
+            self.ingress_requests += 1;
             loop {
+                self.completion_polls += 1;
                 let status = self
                     .client
                     .completion_status()
@@ -249,7 +255,7 @@ impl FelderaEngine {
                     match chunks.next() {
                         Some(Ok(chunk)) => {
                             if let Some(json_data) = chunk.json_data {
-                                for event in serde_json::from_value::<Vec<DataChangeEvent<JoinRow>>>(json_data)? {
+                                for event in serde_json::from_value::<Vec<DataChangeEvent<GroupRow>>>(json_data)? {
                                     match event {
                                         DataChangeEvent::Insert(row) => view.insert(row),
                                         DataChangeEvent::Delete(row) => view.delete(row),
@@ -285,7 +291,12 @@ impl Engine for FelderaEngine {
         self.read_until(step)
     }
 
-    fn view(&self) -> ZSet<JoinRow> {
+    fn view(&self) -> ZSet<GroupRow> {
         self.view.clone()
+    }
+
+    fn rss(&self) -> Result<u64, Error> {
+        let stats = self.rt.block_on(self.client.get_pipeline_stats().pipeline_name(PIPELINE_NAME).send())?;
+        Ok(stats.global_metrics.rss_bytes.try_into()?)
     }
 }
