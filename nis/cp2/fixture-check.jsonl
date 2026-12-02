@@ -1,0 +1,7 @@
+{"batch":0,"expected":[],"feldera":[],"incremental":[],"naive":[]}
+{"batch":1,"expected":[[7,2]],"feldera":[[7,2]],"incremental":[[7,2]],"naive":[[7,2]]}
+{"batch":2,"expected":[[7,1]],"feldera":[[7,1]],"incremental":[[7,1]],"naive":[[7,1]]}
+{"batch":3,"expected":[],"feldera":[],"incremental":[],"naive":[]}
+{"batch":4,"expected":[],"feldera":[],"incremental":[],"naive":[]}
+{"batch":5,"expected":[[7,1],[8,1]],"feldera":[[7,1],[8,1]],"incremental":[[7,1],[8,1]],"naive":[[7,1],[8,1]]}
+{"batch":6,"expected":[[7,2],[8,1]],"feldera":[[7,2],[8,1]],"incremental":[[7,2],[8,1]],"naive":[[7,2],[8,1]]}

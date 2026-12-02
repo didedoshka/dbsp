@@ -25,7 +25,7 @@ impl Engine for NaiveEngine {
         Ok(())
     }
 
-    fn view(&self) -> ZSet<JoinRow> {
+    fn view(&self) -> ZSet<GroupRow> {
         join(&self.t1, &self.t2)
     }
 }
